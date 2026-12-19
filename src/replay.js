@@ -190,7 +190,7 @@ export class ReplayEngine {
   }
 
   snapshot() {
-    return { cassette: this.cassette.name, cursor: this.cursor, total: this.cassette.exchanges.length, activeDelay: this.pending?.response.delay.ms ?? null, history: structuredClone(this.history) };
+    return { cassette: this.cassette.name, exchanges: this.cassette.exchanges.map((exchange) => ({ id: exchange.id, name: exchange.name, delayMs: exchange.response.delay.ms })), cursor: this.cursor, total: this.cassette.exchanges.length, activeDelay: this.pending?.response.delay.ms ?? null, history: structuredClone(this.history) };
   }
 }
 
