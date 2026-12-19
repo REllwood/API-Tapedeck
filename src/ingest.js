@@ -65,6 +65,7 @@ function observedReplacement(definitions) {
 
 function replaceObserved(value, replacement) {
   if (typeof value === "string") return replacement ? value.replace(replacement.pattern, (observed) => `{{${replacement.names.get(observed)}}}`) : value;
+  if (typeof value === "number" && replacement?.names.has(String(value))) return `{{${replacement.names.get(String(value))}}}`;
   if (Array.isArray(value)) return value.map((item) => replaceObserved(item, replacement));
   if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, replaceObserved(item, replacement)]));
   return value;

@@ -363,6 +363,21 @@ test("observed values are substituted longest first in a single pass", async () 
   duplicateName.variableReplacements[1].name = "sessionId";
   assert.throws(() => sanitiseDraft(duplicateName), /names must be unique/);
 
+  const numeric = await fixture("travel-search-draft");
+  numeric.variableReplacements.push({ name: "orderId", observed: "94271", replayValue: 1001, description: "Numeric order identifier." });
+  numeric.exchanges[0].response.body.orderId = 94271;
+  numeric.exchanges[1].request.path = "/orders/94271";
+  const numericCassette = sanitiseDraft(numeric);
+  assert.doesNotMatch(JSON.stringify(numericCassette), /94271/);
+  assert.equal(numericCassette.exchanges[0].response.body.orderId, "{{orderId}}");
+  assert.equal(numericCassette.exchanges[0].response.body.status, "searching");
+  const engine = new ReplayEngine(parseCassette({ ...numericCassette, capturePolicy: { ...numericCassette.capturePolicy, reviewed: true } }));
+  const createInput = request("POST", "/sessions", {}, { origin: "MEL", destination: "HBA" }, { "content-type": "application/json" });
+  const created = engine.commit(engine.prepare(createInput).token, createInput).body;
+  assert.equal(created.orderId, 1001);
+  const followed = engine.prepare(request("GET", `/orders/${created.orderId}`, { attempt: "1" }));
+  assert.equal(followed.ok, true, JSON.stringify(followed.diagnostic));
+
   const duplicateObserved = await fixture("travel-search-draft");
   duplicateObserved.variableReplacements[1].observed = duplicateObserved.variableReplacements[0].observed;
   assert.throws(() => sanitiseDraft(duplicateObserved), /observed values must be unique/);
