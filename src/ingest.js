@@ -116,7 +116,7 @@ export function sanitiseDraft(input) {
     name: redactText(draft.name, "cassette.name", redactions),
     description: redactText(draft.description, "cassette.description", redactions),
     variables: Object.fromEntries(definitions.map((item) => [item.name, { strategy: "fixed", value: item.replayValue, description: redactText(item.description, `cassette.variables.${item.name}.description`, redactions) }])),
-    capturePolicy: { reviewed: false, retainedHosts: [draft.upstreamHost], redactions: [...new Set(redactions)].sort() },
+    capturePolicy: { reviewed: false, retainedHosts: [redactText(draft.upstreamHost, "cassette.capturePolicy.retainedHosts[0]", redactions)], redactions: [...new Set(redactions.map((entry) => scrubText(entry).text))].sort() },
     exchanges
   });
   return cassette;

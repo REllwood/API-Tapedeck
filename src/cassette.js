@@ -188,6 +188,8 @@ export function parseCassette(input) {
   refuseLiteralCredentials([
     ...literalSecrets(name, "cassette.name"),
     ...literalSecrets(description, "cassette.description"),
+    ...literalSecrets(redactions, "cassette.capturePolicy.redactions"),
+    ...literalSecrets(retainedHosts, "cassette.capturePolicy.retainedHosts"),
     ...Object.entries(normalVariables).flatMap(([variable, definition]) => literalSecrets(definition.description, `cassette.variables.${variable}.description`))
   ]);
   return Object.freeze({
