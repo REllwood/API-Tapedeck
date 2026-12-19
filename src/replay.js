@@ -133,7 +133,7 @@ export class ReplayEngine {
   #mismatchReason(expected, nearest) {
     const repeated = nearest?.comparison.matched && nearest.index < this.cursor;
     if (!expected) return repeated ? "The cassette sequence is already complete and this request repeats an exchange that has already been replayed" : "The cassette sequence is already complete";
-    if (repeated) return "Request repeats an exchange that has already been replayed; reset the replay to run it again";
+    if (repeated) return "Request repeats an exchange that has already been replayed. Reset the replay to run it again";
     return nearest.comparison.matched ? "Request matches a later exchange and arrived out of order" : "Request does not match the expected exchange";
   }
 

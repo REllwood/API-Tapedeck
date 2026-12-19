@@ -72,7 +72,7 @@ async function jsonRequest(path, body, signal) {
 
 function renderCassette() {
   const cassette = state.cassette;
-  elements["cassette-summary"].textContent = `${cassette.name}. ${cassette.exchanges.length} ordered exchanges; unmatched traffic never falls through.`;
+  elements["cassette-summary"].textContent = `${cassette.name}. ${cassette.exchanges.length} ordered exchanges. Unmatched traffic never falls through.`;
   elements["exchange-list"].replaceChildren();
   cassette.exchanges.forEach((exchange, index) => {
     const item = document.createElement("li");
@@ -130,11 +130,11 @@ function addLog(title, detail, raw) {
 
 async function replayFetch(path, options, label, signal) {
   const delay = state.replay?.exchanges[state.log.length]?.delayMs;
-  setStatus(`${label}${delay !== undefined ? `; intentionally waiting ${delay} ms before the cassette response…` : "…"}`);
+  setStatus(`${label}${delay !== undefined ? `, intentionally waiting ${delay} ms before the cassette response…` : "…"}`);
   const response = await fetch(path, { ...options, signal });
   const body = await response.json();
   if (!response.ok) throw Object.assign(new Error(body.error ?? `Replay returned ${response.status}`), { body, status: response.status });
-  addLog(label, `Matched ${response.headers.get("x-api-tapedeck-exchange")}; HTTP ${response.status}; deliberate delay ${response.headers.get("x-api-tapedeck-delay-ms")} ms.`, body);
+  addLog(label, `Matched ${response.headers.get("x-api-tapedeck-exchange")}, HTTP ${response.status}, deliberate delay ${response.headers.get("x-api-tapedeck-delay-ms")} ms.`, body);
   return body;
 }
 
@@ -173,7 +173,7 @@ elements.review.addEventListener("click", async () => {
     state.cassette = result.cassette;
     state.reviewToken = null;
     renderCassette();
-    setStatus(`Reviewed cassette loaded. Local replay is at exchange 1 of ${state.cassette.exchanges.length}; no upstream was contacted.`);
+    setStatus(`Reviewed cassette loaded. Local replay is at exchange 1 of ${state.cassette.exchanges.length}. No upstream was contacted.`);
   } catch (error) { setStatus(error.name === "AbortError" ? "Replay loading cancelled. The previous replay cassette remains available." : `Replay loading failed: ${error.message}`, error.name === "AbortError" ? "info" : "error"); }
   finally { await settle(); }
 });
@@ -211,7 +211,7 @@ elements.mismatch.addEventListener("click", async () => {
     const response = await fetch("/replay/sessions/wrong-session?attempt=9", { signal });
     const body = await response.json();
     if (response.status !== 409) throw new Error(`Expected an unmatched 409 response, received ${response.status}`);
-    addLog("Deliberate mismatch", `${body.diagnostic.reason}. Expected ${body.diagnostic.expectedExchange.name}; upstream contacted: ${body.upstreamContacted}.`, body);
+    addLog("Deliberate mismatch", `${body.diagnostic.reason}. Expected ${body.diagnostic.expectedExchange.name}. Upstream contacted: ${body.upstreamContacted}.`, body);
     setStatus("Mismatch handled safely: field-level diagnostics returned with no upstream fall-through.");
   } catch (error) { setStatus(error.name === "AbortError" ? "Mismatch comparison cancelled. You can retry." : `Mismatch exercise failed: ${error.message}`, error.name === "AbortError" ? "info" : "error"); }
   finally { await settle(); }

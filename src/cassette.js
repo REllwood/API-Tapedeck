@@ -92,7 +92,7 @@ function variables(value) {
 }
 
 function refuseLiteralCredentials(found) {
-  if (found.length > 0) throw new CassetteError(`${found[0]} carries a literal credential; published cassettes may only carry credentials through declared variables`);
+  if (found.length > 0) throw new CassetteError(`${found[0]} carries a literal credential. Published cassettes may only carry credentials through declared variables`);
 }
 
 function ensureTemplatesKnown(value, variableNames, path) {
@@ -137,7 +137,7 @@ function normaliseExchange(value, index, variables) {
   }
   const body = match.body === "none" ? null : jsonValue(request.body, `${path}.request.body`);
   const requestHeaders = headers(request.headers, `${path}.request.headers`);
-  if ("host" in requestHeaders) throw new CassetteError(`${path}.request.headers.host can never match a local replay; remove it`);
+  if ("host" in requestHeaders) throw new CassetteError(`${path}.request.headers.host can never match a local replay. Remove it`);
   if (
     !Number.isInteger(response.status) ||
     response.status < 200 ||
