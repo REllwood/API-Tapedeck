@@ -65,6 +65,7 @@ function observedReplacement(definitions) {
 
 function replaceObserved(value, replacement) {
   if (typeof value === "string") return replacement ? value.replace(replacement.pattern, (observed) => `{{${replacement.names.get(observed)}}}`) : value;
+  if (typeof value === "number" && replacement?.names.has(String(value))) return `{{${replacement.names.get(String(value))}}}`;
   if (Array.isArray(value)) return value.map((item) => replaceObserved(item, replacement));
   if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, replaceObserved(item, replacement)]));
   return value;
@@ -92,7 +93,7 @@ export function sanitiseDraft(input) {
     const response = exchange.response ?? {};
     const published = {
       id: exchange.id,
-      name: exchange.name,
+      name: redactText(exchange.name, `exchange.${exchange.id}.name`, redactions),
       request: {
         method: request.method,
         path: redactText(replaceObserved(request.path, replacement), `exchange.${exchange.id}.request.path`, redactions),
@@ -112,10 +113,10 @@ export function sanitiseDraft(input) {
   });
   const cassette = parseCassette({
     format: "api-tapedeck.cassette.v1",
-    name: draft.name,
-    description: draft.description,
-    variables: Object.fromEntries(definitions.map((item) => [item.name, { strategy: "fixed", value: item.replayValue, description: item.description }])),
-    capturePolicy: { reviewed: false, retainedHosts: [draft.upstreamHost], redactions: [...new Set(redactions)].sort() },
+    name: redactText(draft.name, "cassette.name", redactions),
+    description: redactText(draft.description, "cassette.description", redactions),
+    variables: Object.fromEntries(definitions.map((item) => [item.name, { strategy: "fixed", value: item.replayValue, description: redactText(item.description, `cassette.variables.${item.name}.description`, redactions) }])),
+    capturePolicy: { reviewed: false, retainedHosts: [redactText(draft.upstreamHost, "cassette.capturePolicy.retainedHosts[0]", redactions)], redactions: [...new Set(redactions.map((entry) => scrubText(entry).text))].sort() },
     exchanges
   });
   return cassette;

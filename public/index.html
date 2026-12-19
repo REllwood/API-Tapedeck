@@ -28,13 +28,13 @@
       <button id="load-draft" type="button">Load safe recording</button>
       <button id="sanitise" type="button" disabled>Sanitise and validate</button>
       <button id="review" type="button" disabled>Confirm review and load replay</button>
-      <button id="run" class="primary" type="button">Replay full journey</button>
-      <button id="mismatch" type="button">Send deliberate mismatch</button>
+      <button id="run" class="primary" type="button" disabled>Replay full journey</button>
+      <button id="mismatch" type="button" disabled>Send deliberate mismatch</button>
       <button id="cancel" type="button" hidden>Cancel current operation</button>
     </div>
   </section>
 
-  <div id="operation-status" class="operation-status" role="status" aria-live="polite">Ready. The built-in reviewed cassette is available locally.</div>
+  <div id="operation-status" class="operation-status" role="status" aria-live="polite">Reading the local replay state…</div>
 
   <main class="workbench">
     <section class="tape-pane" aria-labelledby="tape-heading">

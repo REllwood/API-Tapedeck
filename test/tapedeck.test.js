@@ -198,6 +198,43 @@ test("published cassettes refuse literal credentials but accept declared variabl
   assert.equal(parseCassette(declared).exchanges[0].response.body.accessToken, "{{accessToken}}");
 });
 
+test("cassette names, descriptions and capture policy may not carry literal credentials", async () => {
+  const jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJl";
+  const cases = [
+    ["cassette.name", (raw) => { raw.name = `Captured with ${jwt}`; }],
+    ["cassette.description", (raw) => { raw.description = `Captured with ${jwt}`; }],
+    ["cassette.variables.sessionId.description", (raw) => { raw.variables.sessionId.description = "Issued for Bearer abcdefghijklmnopqrstuvwxyz"; }],
+    ["cassette.exchanges[0].name", (raw) => { raw.exchanges[0].name = "GET /cb?access_token=leak-name-1"; }],
+    ["cassette.capturePolicy.redactions[5]", (raw) => { raw.capturePolicy.redactions.push(`Removed ${jwt}`); }],
+    ["cassette.capturePolicy.retainedHosts[0]", (raw) => { raw.capturePolicy.retainedHosts = ["travel-api.example.test/?api_key=leak-host-1"]; }]
+  ];
+  for (const [path, change] of cases) {
+    const raw = await fixture("published-cassette");
+    change(raw);
+    assert.throws(() => parseCassette(raw), new RegExp(`${path.replace(/[.[\]]/g, "\\$&")} carries a literal credential`), path);
+  }
+
+  const draft = await fixture("travel-search-draft");
+  draft.name = `Captured with ${jwt}`;
+  draft.description = "Recorded from https://example.test/cb?api_key=leak-description-1";
+  draft.variableReplacements[0].description = "Issued for Bearer abcdefghijklmnopqrstuvwxyz";
+  draft.exchanges[0].name = "GET /cb?access_token=leak-name-1";
+  draft.upstreamHost = "travel-api.example.test/?api_key=leak-host-1";
+  draft.exchanges[0].request.body[`token ${jwt}`] = "leak-key-value-1";
+  const cassette = sanitiseDraft(draft);
+  assert.doesNotMatch(JSON.stringify(cassette), /leak-|eyJhbGciOiJIUzI1NiJ9|abcdefghijklmnopqrstuvwxyz/);
+  assert.equal(cassette.exchanges[0].name, "GET /cb?access_token=REDACTED");
+  assert.deepEqual(cassette.capturePolicy.retainedHosts, ["travel-api.example.test/?api_key=REDACTED"]);
+  for (const expected of [
+    "cassette.name (JSON Web Token)",
+    "cassette.description (query parameter api_key)",
+    "cassette.variables.sessionId.description (bearer token)",
+    "exchange.create-search.name (query parameter access_token)",
+    "cassette.capturePolicy.retainedHosts[0] (query parameter api_key)",
+    "exchange.create-search.request.body.token REDACTED"
+  ]) assert.ok(cassette.capturePolicy.redactions.includes(expected), expected);
+});
+
 test("draft ingestion keeps a secret field only when it is mapped to a declared variable", async () => {
   const draft = await fixture("travel-search-draft");
   draft.variableReplacements.push({ name: "accessToken", observed: "synthetic-response-secret", replayValue: "synthetic-replay-token", description: "Deliberate synthetic credential for the client under test." });
@@ -332,6 +369,21 @@ test("observed values are substituted longest first in a single pass", async () 
   const duplicateName = await fixture("travel-search-draft");
   duplicateName.variableReplacements[1].name = "sessionId";
   assert.throws(() => sanitiseDraft(duplicateName), /names must be unique/);
+
+  const numeric = await fixture("travel-search-draft");
+  numeric.variableReplacements.push({ name: "orderId", observed: "94271", replayValue: 1001, description: "Numeric order identifier." });
+  numeric.exchanges[0].response.body.orderId = 94271;
+  numeric.exchanges[1].request.path = "/orders/94271";
+  const numericCassette = sanitiseDraft(numeric);
+  assert.doesNotMatch(JSON.stringify(numericCassette), /94271/);
+  assert.equal(numericCassette.exchanges[0].response.body.orderId, "{{orderId}}");
+  assert.equal(numericCassette.exchanges[0].response.body.status, "searching");
+  const engine = new ReplayEngine(parseCassette({ ...numericCassette, capturePolicy: { ...numericCassette.capturePolicy, reviewed: true } }));
+  const createInput = request("POST", "/sessions", {}, { origin: "MEL", destination: "HBA" }, { "content-type": "application/json" });
+  const created = engine.commit(engine.prepare(createInput).token, createInput).body;
+  assert.equal(created.orderId, 1001);
+  const followed = engine.prepare(request("GET", `/orders/${created.orderId}`, { attempt: "1" }));
+  assert.equal(followed.ok, true, JSON.stringify(followed.diagnostic));
 
   const duplicateObserved = await fixture("travel-search-draft");
   duplicateObserved.variableReplacements[1].observed = duplicateObserved.variableReplacements[0].observed;

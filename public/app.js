@@ -1,11 +1,36 @@
 const ids = ["load-draft", "sanitise", "review", "run", "mismatch", "cancel", "operation-status", "cassette-summary", "exchange-list", "review-empty", "review-content", "review-state", "retained-host", "redaction-count", "variable-list", "selected-name", "selected-exchange", "journey-log", "raw-result"];
 const elements = Object.fromEntries(ids.map((id) => [id, document.getElementById(id)]));
-const state = { draft: null, cassette: null, reviewToken: null, controller: null, log: [] };
+const state = { draft: null, cassette: null, reviewToken: null, controller: null, log: [], replay: null };
 const operationButtons = ["load-draft", "sanitise", "review", "run", "mismatch"];
+const journey = ["create-search", "poll-search-one", "poll-search-two"];
 
 function setStatus(message, kind = "info") {
   elements["operation-status"].textContent = message;
   elements["operation-status"].dataset.kind = kind;
+}
+
+async function refreshReplay(signal) {
+  try {
+    const response = await fetch("/api/replay/state", { signal });
+    const payload = await response.json();
+    state.replay = response.ok && payload.ok ? payload.state : null;
+  } catch (error) {
+    if (error.name === "AbortError") throw error;
+    state.replay = null;
+  }
+}
+
+function journeyLoaded() {
+  const exchanges = state.replay?.exchanges ?? [];
+  return exchanges.length === journey.length && exchanges.every((exchange, index) => exchange.id === journey[index]);
+}
+
+function describeReplay() {
+  if (!state.replay) return "The local replay state could not be read. Reload the page to try again.";
+  const { cassette, cursor, total } = state.replay;
+  const position = cursor < total ? `at exchange ${cursor + 1} of ${total}` : `with all ${total} exchanges replayed`;
+  if (journeyLoaded()) return `Ready. “${cassette}” is loaded for local replay ${position}.`;
+  return `“${cassette}” is loaded for local replay ${position}. Replay full journey needs the travel search cassette, so load, sanitise and review the safe recording to use it.`;
 }
 
 function beginOperation(buttonId, label) {
@@ -15,6 +40,11 @@ function beginOperation(buttonId, label) {
   elements[buttonId].textContent = label;
   document.body.setAttribute("aria-busy", "true");
   return state.controller.signal;
+}
+
+async function settle() {
+  await refreshReplay();
+  finishOperation();
 }
 
 function finishOperation() {
@@ -28,8 +58,8 @@ function finishOperation() {
   elements["load-draft"].disabled = false;
   elements.sanitise.disabled = state.draft === null;
   elements.review.disabled = state.cassette === null || state.cassette.capturePolicy.reviewed;
-  elements.run.disabled = false;
-  elements.mismatch.disabled = false;
+  elements.run.disabled = !journeyLoaded();
+  elements.mismatch.disabled = !(state.replay?.total > 0);
   document.body.setAttribute("aria-busy", "false");
 }
 
@@ -42,7 +72,7 @@ async function jsonRequest(path, body, signal) {
 
 function renderCassette() {
   const cassette = state.cassette;
-  elements["cassette-summary"].textContent = `${cassette.name}. ${cassette.exchanges.length} ordered exchanges; unmatched traffic never falls through.`;
+  elements["cassette-summary"].textContent = `${cassette.name}. ${cassette.exchanges.length} ordered exchanges. Unmatched traffic never falls through.`;
   elements["exchange-list"].replaceChildren();
   cassette.exchanges.forEach((exchange, index) => {
     const item = document.createElement("li");
@@ -99,14 +129,12 @@ function addLog(title, detail, raw) {
 }
 
 async function replayFetch(path, options, label, signal) {
-  const loaded = state.cassette?.capturePolicy.reviewed ? state.cassette : null;
-  const exchange = loaded?.exchanges[state.log.length];
-  const delay = exchange?.response.delay.ms;
-  setStatus(`${label}${delay !== undefined ? `; intentionally waiting ${delay} ms before the cassette response…` : "…"}`);
+  const delay = state.replay?.exchanges[state.log.length]?.delayMs;
+  setStatus(`${label}${delay !== undefined ? `, intentionally waiting ${delay} ms before the cassette response…` : "…"}`);
   const response = await fetch(path, { ...options, signal });
   const body = await response.json();
   if (!response.ok) throw Object.assign(new Error(body.error ?? `Replay returned ${response.status}`), { body, status: response.status });
-  addLog(label, `Matched ${response.headers.get("x-api-tapedeck-exchange")}; HTTP ${response.status}; deliberate delay ${response.headers.get("x-api-tapedeck-delay-ms")} ms.`, body);
+  addLog(label, `Matched ${response.headers.get("x-api-tapedeck-exchange")}, HTTP ${response.status}, deliberate delay ${response.headers.get("x-api-tapedeck-delay-ms")} ms.`, body);
   return body;
 }
 
@@ -121,7 +149,7 @@ elements["load-draft"].addEventListener("click", async () => {
     state.reviewToken = null;
     setStatus(`Loaded ${state.draft.exchanges.length} synthetic exchanges. Sanitisation is required before review.`);
   } catch (error) { setStatus(error.name === "AbortError" ? "Draft loading cancelled. You can retry safely." : `Draft loading failed: ${error.message}`, error.name === "AbortError" ? "info" : "error"); }
-  finally { finishOperation(); }
+  finally { await settle(); }
 });
 
 elements.sanitise.addEventListener("click", async () => {
@@ -134,7 +162,7 @@ elements.sanitise.addEventListener("click", async () => {
     renderCassette();
     setStatus(`Sanitisation complete: ${state.cassette.capturePolicy.redactions.length} fields removed. Review is still required.`);
   } catch (error) { setStatus(error.name === "AbortError" ? "Sanitisation cancelled. No cassette was presented as reviewed." : `Sanitisation failed: ${error.message}`, error.name === "AbortError" ? "info" : "error"); }
-  finally { finishOperation(); }
+  finally { await settle(); }
 });
 
 elements.review.addEventListener("click", async () => {
@@ -145,17 +173,23 @@ elements.review.addEventListener("click", async () => {
     state.cassette = result.cassette;
     state.reviewToken = null;
     renderCassette();
-    setStatus(`Reviewed cassette loaded. Local replay is at exchange 1 of ${state.cassette.exchanges.length}; no upstream was contacted.`);
+    setStatus(`Reviewed cassette loaded. Local replay is at exchange 1 of ${state.cassette.exchanges.length}. No upstream was contacted.`);
   } catch (error) { setStatus(error.name === "AbortError" ? "Replay loading cancelled. The previous replay cassette remains available." : `Replay loading failed: ${error.message}`, error.name === "AbortError" ? "info" : "error"); }
-  finally { finishOperation(); }
+  finally { await settle(); }
 });
 
 elements.run.addEventListener("click", async () => {
   const signal = beginOperation("run", "Replaying journey…");
   state.log = [];
   elements["journey-log"].replaceChildren();
-  setStatus("Resetting the local cassette before replay…");
+  setStatus("Checking which cassette the local replay has loaded…");
   try {
+    await refreshReplay(signal);
+    if (!journeyLoaded()) {
+      setStatus(describeReplay(), state.replay ? "info" : "error");
+      return;
+    }
+    setStatus("Resetting the local cassette before replay…");
     await jsonRequest("/api/replay/reset", {}, signal);
     const created = await replayFetch("/replay/sessions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ origin: "MEL", destination: "HBA", token: "synthetic-client-value" }) }, "Create travel search", signal);
     await replayFetch(`/replay/sessions/${encodeURIComponent(created.sessionId)}?attempt=1`, {}, "Poll search once", signal);
@@ -164,7 +198,7 @@ elements.run.addEventListener("click", async () => {
   } catch (error) {
     if (error.body) addLog("Replay failed", error.message, error.body);
     setStatus(error.name === "AbortError" ? "Replay cancelled. The cassette remains available and can be reset." : `Replay failed: ${error.message}`, error.name === "AbortError" ? "info" : "error");
-  } finally { finishOperation(); }
+  } finally { await settle(); }
 });
 
 elements.mismatch.addEventListener("click", async () => {
@@ -177,10 +211,10 @@ elements.mismatch.addEventListener("click", async () => {
     const response = await fetch("/replay/sessions/wrong-session?attempt=9", { signal });
     const body = await response.json();
     if (response.status !== 409) throw new Error(`Expected an unmatched 409 response, received ${response.status}`);
-    addLog("Deliberate mismatch", `${body.diagnostic.reason}. Expected ${body.diagnostic.expectedExchange.name}; upstream contacted: ${body.upstreamContacted}.`, body);
+    addLog("Deliberate mismatch", `${body.diagnostic.reason}. Expected ${body.diagnostic.expectedExchange.name}. Upstream contacted: ${body.upstreamContacted}.`, body);
     setStatus("Mismatch handled safely: field-level diagnostics returned with no upstream fall-through.");
   } catch (error) { setStatus(error.name === "AbortError" ? "Mismatch comparison cancelled. You can retry." : `Mismatch exercise failed: ${error.message}`, error.name === "AbortError" ? "info" : "error"); }
-  finally { finishOperation(); }
+  finally { await settle(); }
 });
 
 elements.cancel.addEventListener("click", () => {
@@ -189,4 +223,9 @@ elements.cancel.addEventListener("click", () => {
   elements.cancel.disabled = true;
   state.controller.abort();
   setTimeout(() => { elements.cancel.disabled = false; }, 0);
+});
+
+refreshReplay().then(() => {
+  finishOperation();
+  setStatus(describeReplay(), state.replay ? "info" : "error");
 });

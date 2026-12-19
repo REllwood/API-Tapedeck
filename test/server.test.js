@@ -61,6 +61,23 @@ test("direct loads refuse cassettes that carry literal credentials", async (t) =
   assert.equal((await send("GET", "/api/replay/state")).body.state.cassette, "Travel search with polling");
 });
 
+test("replay state names the exchanges of whichever cassette is loaded", async (t) => {
+  const send = await start(t);
+  const builtIn = (await send("GET", "/api/replay/state")).body.state;
+  assert.deepEqual(builtIn.exchanges.map((exchange) => exchange.id), ["create-search", "poll-search-one", "poll-search-two"]);
+  assert.deepEqual(builtIn.exchanges[0], { id: "create-search", name: "Create travel search", delayMs: 140 });
+
+  const raw = await fixture("published-cassette");
+  raw.name = "Loaded by another client";
+  raw.exchanges = [raw.exchanges[0]];
+  raw.exchanges[0].id = "other-start";
+  raw.exchanges[0].response.delay = { mode: "fixed", ms: 25 };
+  assert.equal((await send("POST", "/api/replay/load", { body: { cassette: raw } })).status, 200);
+  const other = (await send("GET", "/api/replay/state")).body.state;
+  assert.equal(other.cassette, "Loaded by another client");
+  assert.deepEqual(other.exchanges, [{ id: "other-start", name: "Create travel search", delayMs: 25 }]);
+});
+
 test("replays the published journey over HTTP with recorded delays", async (t) => {
   const send = await start(t);
   assert.equal((await send("POST", "/api/replay/reset")).status, 200);

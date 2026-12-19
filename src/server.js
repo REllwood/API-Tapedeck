@@ -205,10 +205,10 @@ export async function createTapedeckServer() {
       if (request.method === "POST" && url.pathname === "/api/replay/review") {
         const body = await readJson(request);
         const cassette = parseCassette(body.cassette);
-        if (cassette.capturePolicy.reviewed) throw new CassetteError("Cassette is already marked reviewed; load it through /api/replay/load");
+        if (cassette.capturePolicy.reviewed) throw new CassetteError("Cassette is already marked reviewed. Load it through /api/replay/load");
         const expected = Buffer.from(reviewToken(cassette));
         const supplied = Buffer.from(typeof body.reviewToken === "string" ? body.reviewToken : "");
-        if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) throw new CassetteError("Cassette differs from the one this server sanitised; sanitise it again before review");
+        if (supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) throw new CassetteError("Cassette differs from the one this server sanitised. Sanitise it again before review");
         const reviewed = parseCassette({ ...cassette, capturePolicy: { ...cassette.capturePolicy, reviewed: true } });
         engine.load(reviewed);
         json(response, 200, { ok: true, cassette: reviewed, state: engine.snapshot() });
