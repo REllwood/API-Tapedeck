@@ -10,16 +10,16 @@
 
 </div>
 
-Mocks usually start as one happy-path JSON file and drift away from the real API. API Tapedeck turns a recorded API conversation into a cassette you can review, with secrets stripped, unstable values pinned and delays kept. It replays the journey from a local server, and when your app asks for something different it tells you exactly which field didn't match.
+Mocks usually start as one happy-path JSON file and drift away from the real API. API Tapedeck turns a recorded API conversation into a cassette you can review, with secrets stripped, unstable values pinned and delays kept. It replays the journey from a local server, and when your app asks for something different it tells you exactly which field did not match.
 
 ## What it does
 
 - Validates recorded requests and responses, within size limits
 - Removes secret headers and body fields when a recording comes in, along with credentials embedded in values: secret URL parameters, bearer tokens, JSON Web Tokens, private keys and well-known API key formats
 - Refuses any cassette that still carries a literal credential. A deliberate test credential has to go in as a declared variable
-- Marks a recording as reviewed only if it's exactly what this server sanitised
-- Swaps unstable values you declare, like timestamps and IDs, for fixed replay variables. A path segment can hold at most one variable, so `/items/{{id}}.json` works but `/items/{{a}}-{{b}}` doesn't
-- Matches requests exactly or by subset. `content-type` is compared by media type, so an added `charset` doesn't cause a miss, and headers such as `host`, `user-agent`, `sec-*` and tracing headers are dropped from recordings
+- Marks a recording as reviewed only if it is exactly what this server sanitised
+- Swaps unstable values you declare, like timestamps and IDs, for fixed replay variables. A path segment can hold at most one variable, so `/items/{{id}}.json` works but `/items/{{a}}-{{b}}` does not
+- Matches requests exactly or by subset. `content-type` is compared by media type, so an added `charset` does not cause a miss, and headers such as `host`, `user-agent`, `sec-*` and tracing headers are dropped from recordings
 - Replays fixed or recorded delays
 - Explains mismatches and out-of-order requests field by field, and never contacts the real API
 - Answers only requests addressed to 127.0.0.1, localhost or [::1], and refuses cross-site calls from other web pages
@@ -45,7 +45,7 @@ curl -H 'content-type: application/json' \
 
 ## Status
 
-v0.1 replays reviewed JSON cassettes. It doesn't record live traffic, proxy requests or intercept TLS yet. Next up are WebSocket scenarios, adapters for test libraries and comparing cassettes across API versions.
+v0.1 replays reviewed JSON cassettes. It does not record live traffic, proxy requests or intercept TLS yet. Next up are WebSocket scenarios, adapters for test libraries and comparing cassettes across API versions.
 
 ## Development
 
