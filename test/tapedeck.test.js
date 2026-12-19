@@ -198,6 +198,36 @@ test("published cassettes refuse literal credentials but accept declared variabl
   assert.equal(parseCassette(declared).exchanges[0].response.body.accessToken, "{{accessToken}}");
 });
 
+test("cassette names and descriptions may not carry literal credentials", async () => {
+  const jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJl";
+  const cases = [
+    ["cassette.name", (raw) => { raw.name = `Captured with ${jwt}`; }],
+    ["cassette.description", (raw) => { raw.description = `Captured with ${jwt}`; }],
+    ["cassette.variables.sessionId.description", (raw) => { raw.variables.sessionId.description = "Issued for Bearer abcdefghijklmnopqrstuvwxyz"; }],
+    ["cassette.exchanges[0].name", (raw) => { raw.exchanges[0].name = "GET /cb?access_token=leak-name-1"; }]
+  ];
+  for (const [path, change] of cases) {
+    const raw = await fixture("published-cassette");
+    change(raw);
+    assert.throws(() => parseCassette(raw), new RegExp(`${path.replace(/[.[\]]/g, "\\$&")} carries a literal credential`), path);
+  }
+
+  const draft = await fixture("travel-search-draft");
+  draft.name = `Captured with ${jwt}`;
+  draft.description = "Recorded from https://example.test/cb?api_key=leak-description-1";
+  draft.variableReplacements[0].description = "Issued for Bearer abcdefghijklmnopqrstuvwxyz";
+  draft.exchanges[0].name = "GET /cb?access_token=leak-name-1";
+  const cassette = sanitiseDraft(draft);
+  assert.doesNotMatch(JSON.stringify(cassette), /leak-|eyJhbGciOiJIUzI1NiJ9|abcdefghijklmnopqrstuvwxyz/);
+  assert.equal(cassette.exchanges[0].name, "GET /cb?access_token=REDACTED");
+  for (const expected of [
+    "cassette.name (JSON Web Token)",
+    "cassette.description (query parameter api_key)",
+    "cassette.variables.sessionId.description (bearer token)",
+    "exchange.create-search.name (query parameter access_token)"
+  ]) assert.ok(cassette.capturePolicy.redactions.includes(expected), expected);
+});
+
 test("draft ingestion keeps a secret field only when it is mapped to a declared variable", async () => {
   const draft = await fixture("travel-search-draft");
   draft.variableReplacements.push({ name: "accessToken", observed: "synthetic-response-secret", replayValue: "synthetic-replay-token", description: "Deliberate synthetic credential for the client under test." });

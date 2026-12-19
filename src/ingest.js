@@ -92,7 +92,7 @@ export function sanitiseDraft(input) {
     const response = exchange.response ?? {};
     const published = {
       id: exchange.id,
-      name: exchange.name,
+      name: redactText(exchange.name, `exchange.${exchange.id}.name`, redactions),
       request: {
         method: request.method,
         path: redactText(replaceObserved(request.path, replacement), `exchange.${exchange.id}.request.path`, redactions),
@@ -112,9 +112,9 @@ export function sanitiseDraft(input) {
   });
   const cassette = parseCassette({
     format: "api-tapedeck.cassette.v1",
-    name: draft.name,
-    description: draft.description,
-    variables: Object.fromEntries(definitions.map((item) => [item.name, { strategy: "fixed", value: item.replayValue, description: item.description }])),
+    name: redactText(draft.name, "cassette.name", redactions),
+    description: redactText(draft.description, "cassette.description", redactions),
+    variables: Object.fromEntries(definitions.map((item) => [item.name, { strategy: "fixed", value: item.replayValue, description: redactText(item.description, `cassette.variables.${item.name}.description`, redactions) }])),
     capturePolicy: { reviewed: false, retainedHosts: [draft.upstreamHost], redactions: [...new Set(redactions)].sort() },
     exchanges
   });

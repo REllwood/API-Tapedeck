@@ -91,6 +91,10 @@ function variables(value) {
   return Object.freeze(result);
 }
 
+function refuseLiteralCredentials(found) {
+  if (found.length > 0) throw new CassetteError(`${found[0]} carries a literal credential; published cassettes may only carry credentials through declared variables`);
+}
+
 function ensureTemplatesKnown(value, variableNames, path) {
   const visit = (item, itemPath) => {
     if (typeof item === "string") {
@@ -155,8 +159,7 @@ function normaliseExchange(value, index, variables) {
   ensureTemplatesKnown(normalised, new Set(Object.keys(variables)), path);
   ensureRenderedHeadersValid(normalised.request.headers, variables, `${path}.request.headers`);
   ensureRenderedHeadersValid(normalised.response.headers, variables, `${path}.response.headers`);
-  const credentials = [...literalSecrets(normalised.request, `${path}.request`), ...literalSecrets(normalised.response, `${path}.response`)];
-  if (credentials.length > 0) throw new CassetteError(`${credentials[0]} carries a literal credential; published cassettes may only carry credentials through declared variables`);
+  refuseLiteralCredentials([...literalSecrets(normalised.id, `${path}.id`), ...literalSecrets(normalised.name, `${path}.name`), ...literalSecrets(normalised.request, `${path}.request`), ...literalSecrets(normalised.response, `${path}.response`)]);
   return normalised;
 }
 
@@ -180,10 +183,17 @@ export function parseCassette(input) {
     if (ids.has(exchange.id)) throw new CassetteError(`cassette.exchanges contains duplicate id ${exchange.id}`);
     ids.add(exchange.id);
   }
+  const name = string(cassette.name, "cassette.name", 160);
+  const description = string(cassette.description, "cassette.description", 600);
+  refuseLiteralCredentials([
+    ...literalSecrets(name, "cassette.name"),
+    ...literalSecrets(description, "cassette.description"),
+    ...Object.entries(normalVariables).flatMap(([variable, definition]) => literalSecrets(definition.description, `cassette.variables.${variable}.description`))
+  ]);
   return Object.freeze({
     format: cassette.format,
-    name: string(cassette.name, "cassette.name", 160),
-    description: string(cassette.description, "cassette.description", 600),
+    name,
+    description,
     variables: normalVariables,
     capturePolicy: Object.freeze({ reviewed: capturePolicy.reviewed, redactions: Object.freeze([...redactions]), retainedHosts: Object.freeze([...retainedHosts]) }),
     exchanges: Object.freeze(exchanges)
